@@ -8,7 +8,7 @@ from app.extensions import SessionLocal
 from app.models import Client, AIRun, Document, FormData, ClientTask
 from app.services.queue import get_queue
 from app.services.ai_engine import run_client_analysis, answer_doc_question, DOC_QA_PROMPT
-from app.services.doc_text import extract_text
+from app.services.doc_text import has_current_document_text, read_document_text
 from app.services.audit_service import log as audit_log
 from app.services.cfr_service import CFRService
 from app.services.docx_export import export_docx
@@ -138,23 +138,12 @@ def ask_ai(client_id: int):
         "intake": intake_data,
         "latest_ai_summary": latest_summary,
     }, ensure_ascii=True)
-    def _doc_text_for(d):
-        text = ""
-        if d.extracted_text_path:
-            try:
-                with open(d.extracted_text_path, "r", encoding="utf-8", errors="ignore") as f:
-                    text = f.read()
-            except Exception:
-                text = ""
-        if not text and d.storage_path:
-            text = extract_text(d.storage_path)
-        return text
 
     if doc_id == "all":
         combined = []
         total = 0
         for d in docs:
-            t = _doc_text_for(d)
+            t = read_document_text(d)
             if not t.strip():
                 continue
             chunk = f"\n\n--- FILE: {d.filename} ---\n{t}\n"
@@ -174,7 +163,7 @@ def ask_ai(client_id: int):
     d = db.get(Document, int(doc_id))
     if not d or d.org_id != current_user.org_id or d.client_id != c.id:
         return render_template("ai/client_ai.html", client=c, latest=latest, docs=docs, parsed=parsed, qa_error="Document not found.", qa_messages=messages, qa_doc_id=doc_id)
-    doc_text = _doc_text_for(d)
+    doc_text = read_document_text(d)
     answer = answer_doc_question(doc_text, question, history_text, extra_context)
     messages.append({"role": "user", "content": question})
     messages.append({"role": "assistant", "content": answer})
@@ -247,23 +236,11 @@ def ask_ai_stream(client_id: int):
         "latest_ai_summary": latest_summary,
     }, ensure_ascii=True)
 
-    def _doc_text_for(d):
-        text = ""
-        if d.extracted_text_path:
-            try:
-                with open(d.extracted_text_path, "r", encoding="utf-8", errors="ignore") as f:
-                    text = f.read()
-            except Exception:
-                text = ""
-        if not text and d.storage_path:
-            text = extract_text(d.storage_path)
-        return text
-
     if doc_id == "all":
         combined = []
         total = 0
         for d in docs:
-            t = _doc_text_for(d)
+            t = read_document_text(d)
             if not t.strip():
                 continue
             chunk = f"\n\n--- FILE: {d.filename} ---\n{t}\n"
@@ -278,7 +255,7 @@ def ask_ai_stream(client_id: int):
         d = db.get(Document, int(doc_id))
         if not d or d.org_id != current_user.org_id or d.client_id != c.id:
             return Response("Document not found.", mimetype="text/plain")
-        doc_text = _doc_text_for(d)
+        doc_text = read_document_text(d)
 
     from openai import OpenAI
     if not current_app.config.get("OPENAI_API_KEY"):
@@ -366,7 +343,7 @@ def read_documents(client_id: int):
     c = db.get(Client, client_id)
     if not c or c.org_id != current_user.org_id:
         return "Not found", 404
-    todo = [d.id for d in db.query(Document).filter_by(client_id=c.id).all() if not d.extracted_text_path]
+    todo = [d.id for d in db.query(Document).filter_by(client_id=c.id).all() if not has_current_document_text(d)]
     if todo:
         enqueue(extract_many, todo, queue="docs")
     flash(f"Reading {len(todo)} document{'s' if len(todo) != 1 else ''}. Scanned pages take a few seconds each." if todo

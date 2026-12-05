@@ -106,10 +106,11 @@ def _parse_json(text: str) -> dict:
 
 def ensure_document_text(db, docs) -> int:
     """Run text extraction / OCR for documents that don't have text yet. Returns how many were read."""
+    from app.services.doc_text import has_current_document_text
     from app.services.jobs import extract_document_text
     n = 0
     for d in docs:
-        if d.extracted_text_path and os.path.exists(d.extracted_text_path):
+        if has_current_document_text(d):
             continue
         if not d.storage_path or not os.path.exists(d.storage_path):
             continue

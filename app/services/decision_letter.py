@@ -1,9 +1,10 @@
 """Explain a VA decision letter in plain English. Nothing the veteran uploads is saved."""
 from __future__ import annotations
 
-import io
 import re
 from datetime import date, datetime, timedelta
+
+from app.services.doc_text import extract_pdf_text
 
 MAX_CHARS = 40000
 OUTCOMES = {"granted", "denied", "increased", "reduced", "continued", "deferred", "other"}
@@ -29,10 +30,7 @@ Keep every string short. Do not give legal advice; describe options."""
 def extract_text(filename: str, data: bytes) -> str:
     name = (filename or "").lower()
     if name.endswith(".pdf") or data[:4] == b"%PDF":
-        import fitz  # PyMuPDF
-        with fitz.open(stream=data, filetype="pdf") as doc:
-            parts = [page.get_text() for page in doc]
-        return "\n".join(parts)
+        return extract_pdf_text(data)
     return data.decode("utf-8", errors="ignore")
 
 
