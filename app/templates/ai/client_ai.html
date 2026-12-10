@@ -66,7 +66,13 @@
           <span class="muted small">View finding</span>
         </summary>
         <div class="cm-body">
-          {% if cnd.claim_wording %}<p><strong>Suggested claim wording</strong><br>{{ cnd.claim_wording }}</p>{% endif %}
+          {% if cnd.claim_wording %}
+            <p><strong>What to claim</strong><br>{{ cnd.claim_wording }}</p>
+            <p><strong>Matching VA rating entry</strong><br>
+              {% if cnd.rating_entry %}<a href="{{ url_for('cfr.ratings_chart') }}#dc-{{ cnd.diagnostic_code }}">{{ cnd.rating_entry }} (DC {{ cnd.diagnostic_code }})</a>{% if cnd.cfr_section %} · 38 CFR § {{ cnd.cfr_section }}{% endif %}
+              {% else %}No specific rating entry verified from these records.{% endif %}
+            </p>
+          {% endif %}
           {% if cnd.why_listed %}<p><strong>Why it’s listed</strong><br>{{ cnd.why_listed }}</p>{% endif %}
           <p><strong>What to do next</strong><br>{{ cnd.next_step or (cnd.missing_evidence or [])|first|default('Review the evidence below before deciding what to claim.') }}</p>
           <details class="acc"><summary>Evidence and rating details</summary>

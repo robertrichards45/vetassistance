@@ -40,7 +40,8 @@ For already service-connected issues, consider an increase only when there is ev
 Identify prior denials separately for decision review. For secondary claims name the established primary disability and cite evidence of a link.
 Put symptoms, suspected diagnoses, and unsupported claim paths under verify_first. Explain exactly what to verify next.
 For example, reported shortness of breath alone belongs under verify_first with a respiratory evaluation as the next step.
-Do not turn symptoms into a diagnosis or treat missing records as proof. Assign a Part 4 code only when the match is specific and confident.
+Use the supplied Part 4 catalog to select the closest applicable rating entry for each documented issue. Match the condition and required findings, not just keywords. Leave the code empty if the records do not support a confident match.
+Do not turn symptoms into a diagnosis or treat missing records as proof. Distinguish the issue wording a veteran can use from the rating entry VA may evaluate it under.
 Use short sentences and everyday language. Put the evidence and next step before rating details.
 Do not diagnose, do not guarantee outcomes, and do not give legal advice.
 Write plain text values (no markdown).
@@ -131,16 +132,13 @@ def ensure_document_text(db, docs) -> int:
     return n
 
 
-def _rating_criteria(dc: str) -> list:
+def _rating_catalog() -> dict:
     path = os.path.join(current_app.root_path, "..", "cfr_data", "rating_explorer.json")
     try:
         with open(path, encoding="utf-8") as f:
-            for c in json.load(f).get("conditions", []):
-                if c.get("diagnostic_code") == dc:
-                    return [{"percent": r["percent"], "text": r["text"]} for r in c.get("criteria", [])][:12]
-    except Exception:
-        pass
-    return []
+            return {entry["diagnostic_code"]: entry for entry in json.load(f)["conditions"]}
+    except (OSError, ValueError, KeyError):
+        return {}
 
 
 def run_case_review(run_id: int) -> None:
@@ -198,13 +196,18 @@ def run_case_review(run_id: int) -> None:
         }
         prompt = (f"VETERAN PROFILE (no identifiers):\n{json.dumps(profile, ensure_ascii=True)}\n\n"
                   f"DOCUMENTS ({len(used)} readable of {len(docs)}):\n" + ("\n\n".join(blocks) or "(no readable documents)"))
-        result = _parse_json(_openai_json(REVIEW_PROMPT, prompt))
+        catalog = _rating_catalog()
+        catalog_text = "\n".join(f"{code}: {entry['condition']}" for code, entry in catalog.items())
+        result = _parse_json(_openai_json(REVIEW_PROMPT + "\nVA RATING CATALOG:\n" + catalog_text, prompt))
 
         # Attach the official criteria for each identified diagnostic code (server-side, never AI-written).
         for cnd in result.get("conditions") or []:
             dc = str(cnd.get("diagnostic_code") or "").strip()
-            criteria = _rating_criteria(dc) if re.fullmatch(r"[0-9]{4}", dc) else []
-            cnd["diagnostic_code"] = dc if criteria else ""
+            entry = catalog.get(dc)
+            criteria = entry.get("criteria", [])[:12] if entry else []
+            cnd["diagnostic_code"] = dc if entry else ""
+            cnd["rating_entry"] = entry["condition"] if entry else ""
+            cnd["cfr_section"] = entry.get("cfr_section", "") if entry else ""
             cnd["criteria"] = criteria
             if not criteria:
                 cnd["supported_rating"] = None
