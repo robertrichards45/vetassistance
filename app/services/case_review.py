@@ -43,6 +43,7 @@ For example, reported shortness of breath alone belongs under verify_first with 
 Use the supplied Part 4 catalog to select the closest applicable rating entry for each documented issue. Match the condition and required findings, not just keywords. Leave the code empty if the records do not support a confident match.
 Do not turn symptoms into a diagnosis or treat missing records as proof. Distinguish the issue wording a veteran can use from the rating entry VA may evaluate it under.
 Use short sentences and everyday language. Put the evidence and next step before rating details.
+For each claim_candidate, draft a short first-person statement the veteran can edit. Cover onset, how the condition changed, and concrete effects on daily activities or work when supported by the file. Include the link to service only as documented or reported, clearly distinguishing the veteran's recollection from a clinician's opinion. Use specific [confirm ...] placeholders for important missing facts. Never invent dates, symptoms, frequency, limitations, service events, or medical opinions. Leave the draft empty for verify_first.
 Do not diagnose, do not guarantee outcomes, and do not give legal advice.
 Write plain text values (no markdown).
 
@@ -55,6 +56,7 @@ Return STRICT JSON:
       "name": "condition as the VA would name it",
       "review_status": "claim_candidate | verify_first",
       "claim_wording": "short issue wording, or empty for verify_first",
+      "narrative_draft": "two or three short first-person paragraphs with blank lines, or empty for verify_first",
       "why_listed": "one sentence identifying the strongest evidence and its source",
       "next_step": "one concrete action to take for this issue",
       "diagnostic_code": "4-digit DC or empty string",
@@ -215,6 +217,7 @@ def run_case_review(run_id: int) -> None:
             if cnd.get("review_status") != "claim_candidate" or not cnd.get("claim_wording") or cnd.get("claim_type") == "unclear":
                 cnd["review_status"] = "verify_first"
                 cnd["claim_wording"] = ""
+                cnd["narrative_draft"] = ""
                 cnd["supported_rating"] = None
             try:
                 cnd["strength"] = max(0, min(100, int(cnd.get("strength") or 0)))

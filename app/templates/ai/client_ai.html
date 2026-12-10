@@ -75,6 +75,16 @@
           {% endif %}
           {% if cnd.why_listed %}<p><strong>Why it’s listed</strong><br>{{ cnd.why_listed }}</p>{% endif %}
           <p><strong>What to do next</strong><br>{{ cnd.next_step or (cnd.missing_evidence or [])|first|default('Review the evidence below before deciding what to claim.') }}</p>
+          {% if cnd.review_status == 'claim_candidate' and cnd.narrative_draft %}
+          <details class="acc">
+            <summary>Draft personal statement</summary>
+            <div>
+              <label for="narrative-{{ loop.index }}"><strong>Edit and copy this draft</strong></label>
+              <p class="muted small" id="narrative-help-{{ loop.index }}">Have the veteran verify each detail and replace the bracketed prompts before using it. Edits here are temporary, so copy the finished text into the claim.</p>
+              <textarea id="narrative-{{ loop.index }}" aria-describedby="narrative-help-{{ loop.index }}" rows="8" style="width:100%;box-sizing:border-box">{{ cnd.narrative_draft }}</textarea>
+            </div>
+          </details>
+          {% endif %}
           <details class="acc"><summary>Evidence and rating details</summary>
           <dl class="cm-ev">
             {% for key, label in [('diagnosis','What the records say you have'), ('in_service','What happened during service'), ('nexus','What links it to service'), ('severity','How it affects you now')] %}{% set x = e[key] if e[key] is defined else none %}
