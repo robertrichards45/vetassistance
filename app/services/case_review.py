@@ -34,7 +34,14 @@ A VA service-connection claim needs four things for each condition:
 
 Use ONLY the documents and profile provided. If something isn't in the record, mark it missing; never assume.
 Quote short snippets (under 25 words) from the documents as evidence, naming the file.
-Pick the most likely 4-digit diagnostic code from 38 CFR Part 4 for each condition.
+Lead with the strongest specific, documented disability issues to consider for a VA claim.
+Name the diagnosis as documented, including side and body part when known, and give a short claim wording.
+For already service-connected issues, consider an increase only when there is evidence of worsening.
+Identify prior denials separately for decision review. For secondary claims name the established primary disability and cite evidence of a link.
+Put symptoms, suspected diagnoses, and unsupported claim paths under verify_first. Explain exactly what to verify next.
+For example, reported shortness of breath alone belongs under verify_first with a respiratory evaluation as the next step.
+Do not turn symptoms into a diagnosis or treat missing records as proof. Assign a Part 4 code only when the match is specific and confident.
+Use short sentences and everyday language. Put the evidence and next step before rating details.
 Do not diagnose, do not guarantee outcomes, and do not give legal advice.
 Write plain text values (no markdown).
 
@@ -45,8 +52,12 @@ Return STRICT JSON:
   "conditions": [
     {
       "name": "condition as the VA would name it",
+      "review_status": "claim_candidate | verify_first",
+      "claim_wording": "short issue wording, or empty for verify_first",
+      "why_listed": "one sentence identifying the strongest evidence and its source",
+      "next_step": "one concrete action to take for this issue",
       "diagnostic_code": "4-digit DC or empty string",
-      "claim_type": "new | increase | secondary | presumptive | unclear",
+      "claim_type": "new | increase | secondary | presumptive | decision review | unclear",
       "secondary_to": "primary condition if secondary, else empty",
       "strength": 0-100,
       "elements": {
@@ -191,13 +202,22 @@ def run_case_review(run_id: int) -> None:
 
         # Attach the official criteria for each identified diagnostic code (server-side, never AI-written).
         for cnd in result.get("conditions") or []:
-            dc = re.sub(r"\D", "", str(cnd.get("diagnostic_code") or ""))[:4]
-            cnd["diagnostic_code"] = dc if len(dc) == 4 else ""
-            cnd["criteria"] = _rating_criteria(cnd["diagnostic_code"]) if cnd["diagnostic_code"] else []
+            dc = str(cnd.get("diagnostic_code") or "").strip()
+            criteria = _rating_criteria(dc) if re.fullmatch(r"[0-9]{4}", dc) else []
+            cnd["diagnostic_code"] = dc if criteria else ""
+            cnd["criteria"] = criteria
+            if not criteria:
+                cnd["supported_rating"] = None
+                cnd["rating_reasoning"] = ""
+            if cnd.get("review_status") != "claim_candidate" or not cnd.get("claim_wording") or cnd.get("claim_type") == "unclear":
+                cnd["review_status"] = "verify_first"
+                cnd["claim_wording"] = ""
+                cnd["supported_rating"] = None
             try:
                 cnd["strength"] = max(0, min(100, int(cnd.get("strength") or 0)))
             except (TypeError, ValueError):
                 cnd["strength"] = 0
+        result["conditions"] = sorted(result.get("conditions") or [], key=lambda c: c["review_status"] != "claim_candidate")
         result["schema"] = 2
         result["documents_reviewed"] = used
         result["unreadable_files"] = unreadable

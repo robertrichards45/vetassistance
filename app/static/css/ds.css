@@ -650,7 +650,7 @@ input[type=checkbox], input[type=radio]{accent-color:var(--navy);width:16px;heig
 .cm-legend{display:flex;gap:12px;font-size:12.5px;color:var(--slate);font-weight:600;}
 .cm-legend span{display:flex;align-items:center;gap:5px;} .cm-legend i{width:9px;height:9px;border-radius:50%;display:inline-block;}
 .cm-row{border-top:1px solid var(--line-soft);}
-.cm-row > summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1.3fr) auto 130px 86px;gap:14px;align-items:center;padding:14px 18px;}
+.cm-row > summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 18px;}
 .cm-row > summary::-webkit-details-marker{display:none;}
 .cm-row > summary:hover{background:#FBFCFE;}
 .cm-name strong{display:block;font-size:15.5px;} .cm-name a{font-weight:700;}

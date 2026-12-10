@@ -57,25 +57,27 @@
       {% if parsed.unreadable_files %}<p class="muted small" style="margin:8px 0 0">Couldn't read: {{ parsed.unreadable_files|join(', ') }}. Re-upload clearer copies if they matter.</p>{% endif %}</div></section>{% endif %}
 
     <section class="ws-card" aria-labelledby="cm-h">
-      <div class="ws-card-head"><h2 id="cm-h">Claim map</h2>
-        <span class="cm-legend"><span class="st-met"><i></i>In the file</span><span class="st-partial"><i></i>Partial</span><span class="st-missing"><i></i>Missing</span></span></div>
-      {% for cnd in parsed.conditions or [] %}{% set sc = cnd.strength or 0 %}{% set e = cnd.elements or {} %}
+      <div class="ws-card-head"><h2 id="cm-h">Conditions to consider</h2></div>
+      {% for cnd in parsed.conditions or [] %}{% set e = cnd.elements or {} %}
       <details class="cm-row"{% if loop.first %} open{% endif %}>
         <summary>
           <div class="cm-name"><strong>{{ cnd.name }}</strong>
-            <span class="muted small">{% if cnd.diagnostic_code %}<a href="{{ url_for('cfr.ratings_chart') }}#dc-{{ cnd.diagnostic_code }}" onclick="event.stopPropagation()">DC {{ cnd.diagnostic_code }}</a> &middot; {% endif %}{{ (cnd.claim_type or '')|capitalize }}{% if cnd.secondary_to %} to {{ cnd.secondary_to }}{% endif %}</span></div>
-          <div class="cm-els">{{ el(e.diagnosis, 'Diagnosis') }}{{ el(e.in_service, 'In service') }}{{ el(e.nexus, 'Nexus') }}{{ el(e.severity, 'Severity') }}</div>
-          <div class="score{% if sc >= 75 %} high{% elif sc >= 50 %} mid{% endif %}"><div class="score-bar"><span style="width:{{ sc }}%"></span></div><b>{{ sc }}</b></div>
-          <div class="cm-rate">{% if cnd.supported_rating is not none and cnd.supported_rating != '' %}<strong>{{ cnd.supported_rating }}%</strong><span>supported</span>{% else %}<span class="muted small">Rating unclear</span>{% endif %}</div>
+            <span class="muted small">{{ 'Claim candidate' if cnd.review_status == 'claim_candidate' else 'Verify first' }}{% if cnd.review_status == 'claim_candidate' %} · {{ cnd.claim_type|capitalize }}{% if cnd.secondary_to %} to {{ cnd.secondary_to }}{% endif %}{% endif %}</span></div>
+          <span class="muted small">View finding</span>
         </summary>
         <div class="cm-body">
+          {% if cnd.claim_wording %}<p><strong>Suggested claim wording</strong><br>{{ cnd.claim_wording }}</p>{% endif %}
+          {% if cnd.why_listed %}<p><strong>Why it’s listed</strong><br>{{ cnd.why_listed }}</p>{% endif %}
+          <p><strong>What to do next</strong><br>{{ cnd.next_step or (cnd.missing_evidence or [])|first|default('Review the evidence below before deciding what to claim.') }}</p>
+          <details class="acc"><summary>Evidence and rating details</summary>
           <dl class="cm-ev">
-            {% for key, label in [('diagnosis','Diagnosis'), ('in_service','In-service event'), ('nexus','Nexus'), ('severity','Current severity')] %}{% set x = e[key] if e[key] is defined else none %}
+            {% for key, label in [('diagnosis','What the records say you have'), ('in_service','What happened during service'), ('nexus','What links it to service'), ('severity','How it affects you now')] %}{% set x = e[key] if e[key] is defined else none %}
             <div class="st-{{ (x.status if x else 'missing') }}"><dt>{{ label }}</dt><dd>{{ x.evidence if x and x.evidence else 'Nothing in the file.' }}</dd></div>
             {% endfor %}
           </dl>
           {% if cnd.rating_reasoning %}<h4>Rating</h4><p>{{ cnd.rating_reasoning }}</p>{% endif %}
           {% if cnd.criteria %}<details class="acc cm-crit"><summary>Official criteria for DC {{ cnd.diagnostic_code }}</summary><div><ol class="rx-ladder">{% for r in cnd.criteria %}<li style="grid-template-columns:62px 1fr"><span class="pct">{{ r.percent }}%</span><span class="txt">{{ r.text }}</span></li>{% endfor %}</ol></div></details>{% endif %}
+          </details>
           <div class="two-col">
             {% if cnd.missing_evidence %}<div><h4>Still needed</h4><ul class="cm-needs">{% for m in cnd.missing_evidence %}<li><span>{{ m }}</span>
               {% if m|lower not in open_titles %}<form method="post" action="{{ url_for('tasks.add', client_id=client.id) }}"><input type="hidden" name="title" value="{{ m[:250] }}"><input type="hidden" name="kind" value="document"><input type="hidden" name="next" value="{{ url_for('ai.client_ai', client_id=client.id) }}"><button class="btn btn-sm" type="submit">Request</button></form>{% else %}<span class="badge-dot badge-ok">Requested</span>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
