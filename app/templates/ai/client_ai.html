@@ -80,8 +80,16 @@
             <summary>Draft personal statement</summary>
             <div>
               <label for="narrative-{{ loop.index }}"><strong>Edit and copy this draft</strong></label>
-              <p class="muted small" id="narrative-help-{{ loop.index }}">Have the veteran verify each detail and replace the bracketed prompts before using it. Edits here are temporary, so copy the finished text into the claim.</p>
-              <textarea id="narrative-{{ loop.index }}" aria-describedby="narrative-help-{{ loop.index }}" rows="8" style="width:100%;box-sizing:border-box">{{ cnd.narrative_draft }}</textarea>
+              {% set saved = review_drafts.get(shown.id ~ '-' ~ loop.index0) %}
+              <form method="post" action="{{ url_for('claims.save_review_narrative', client_id=client.id, run_id=shown.id, index=loop.index0) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="return_to" value="review">
+                <p class="muted small" id="narrative-help-{{ loop.index }}">Have the veteran verify each detail and replace the bracketed prompts before using it.</p>
+                <textarea name="narrative" required maxlength="60000" id="narrative-{{ loop.index }}" aria-describedby="narrative-help-{{ loop.index }}" rows="8" style="width:100%;box-sizing:border-box">{{ saved.text if saved else cnd.narrative_draft }}</textarea>
+                <button class="btn btn-primary" type="submit">Save to claim narrative</button>
+                {% if saved %}<a href="{{ url_for('claims.builder', client_id=client.id) }}#review-narratives">Open saved narratives</a>{% endif %}
+              </form>
+              {% with narrative_sources=cnd.narrative_sources %}{% include "claims/_narrative_sources.html" %}{% endwith %}
             </div>
           </details>
           {% endif %}

@@ -9,7 +9,7 @@ from flask import Blueprint, Response, abort, current_app, flash, jsonify, redir
 from flask_login import current_user, login_required
 
 from app.extensions import SessionLocal
-from app.models import ClaimPacket, Client, Document, Letter, User
+from app.models import AIRun, ClaimPacket, Client, Document, FormData, Letter, User
 from app.models.user import Role
 from app.routes._authz import require_roles
 from app.services.audit_service import log as audit_log
@@ -42,6 +42,42 @@ def _loads(raw: str, default):
         return default
 
 
+def review_narratives(db, client):
+    return db.query(FormData).filter_by(org_id=client.org_id, client_id=client.id,
+                                        form_key="CLAIM_REVIEW_NARRATIVES").first()
+
+
+@claims_bp.post("/client/<int:client_id>/review-narrative/<int:run_id>/<int:index>")
+@login_required
+@require_roles(*STAFF)
+def save_review_narrative(client_id, run_id, index):
+    c = _client(client_id)
+    db = SessionLocal()
+    db.query(Client).filter_by(id=c.id, org_id=c.org_id).with_for_update().one()
+    run = db.query(AIRun).filter_by(id=run_id, client_id=c.id, org_id=c.org_id, status="COMPLETED").first()
+    conditions = (_loads(run.result_json, {}).get("conditions") or []) if run else []
+    if index >= len(conditions) or conditions[index].get("review_status") != "claim_candidate":
+        abort(404)
+    finding = conditions[index]
+    body = (request.form.get("narrative") or "").strip()
+    if not body or len(body) > 60000:
+        abort(400, "Enter a narrative of 1 to 60,000 characters.")
+    row = review_narratives(db, c)
+    if row is None:
+        row = FormData(org_id=c.org_id, client_id=c.id, form_key="CLAIM_REVIEW_NARRATIVES", data_json="{}")
+        db.add(row)
+    drafts = _loads(row.data_json, {})
+    drafts[f"{run_id}-{index}"] = {"name": finding["name"], "text": body,
+                                  "sources": finding.get("narrative_sources", [])}
+    row.data_json = json.dumps(drafts, ensure_ascii=False)
+    db.commit()
+    audit_log(c.org_id, current_user.id, "CLAIM_NARRATIVE_SAVED", "Client", c.id, detail=f"{run_id}-{index}")
+    flash("Claim narrative saved.", "success")
+    if request.form.get("return_to") == "review":
+        return redirect(url_for("ai.client_ai", client_id=c.id))
+    return redirect(url_for("claims.builder", client_id=c.id) + "#review-narratives")
+
+
 def _ssn(c: Client) -> str:
     from app.services.ssn_crypto import decrypt_ssn
     raw = getattr(c, "ssn_encrypted", "") or ""
@@ -63,12 +99,15 @@ def builder(client_id: int):
         db.merge(p); db.commit()
     docs = db.query(Document).filter_by(org_id=c.org_id, client_id=c.id).all()
     portal_user = db.get(User, c.portal_user_id) if c.portal_user_id else None
+    narrative_row = review_narratives(db, c)
     return render_template(
         "claims/builder.html", client=c, packet=p, portal_user=portal_user, tool_title="Claim builder",
         analysis=_loads(p.analysis_json, {}) if p else {}, selected=_loads(p.selected_json, []) if p else [],
         form=_loads(p.form_json, {}) if p else {}, statements=_loads(p.statements_json, []) if p else [],
         docs=docs, docs_read=sum(1 for d in docs if d.text_state == "read"), running=bool(p and p.status in RUNNING),
         ai_ok=bool(current_app.config.get("OPENAI_API_KEY")), has_ssn=bool(_ssn(c)),
+        review_drafts=_loads(narrative_row.data_json, {}) if narrative_row else {},
+        narrative_doc_ids={d.id for d in docs},
     )
 
 

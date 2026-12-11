@@ -75,10 +75,14 @@ def client_ai(client_id: int):
         db.commit()
         running = False
     docs_read = sum(1 for d in docs if d.text_state == "read")
+    from app.routes.claim_builder import review_narratives, _loads
+    narrative_row = review_narratives(db, c)
     open_titles = {t.title.lower() for t in db.query(ClientTask).filter_by(client_id=c.id, is_completed=False).all()}
     return render_template("ai/client_ai.html", client=c, latest=latest, shown=shown, docs=docs, parsed=parsed,
                            qa_messages=messages, qa_doc_id=last_doc_id, runs=runs, running=running,
                            docs_read=docs_read, open_titles=open_titles,
+                           review_drafts=_loads(narrative_row.data_json, {}) if narrative_row else {},
+                           narrative_doc_ids={d.id for d in docs},
                            ai_ok=bool(current_app.config.get("OPENAI_API_KEY")))
 
 @ai_bp.post("/client/<int:client_id>/ask")
@@ -327,6 +331,10 @@ def run_status(client_id: int):
     if not c or c.org_id != current_user.org_id:
         return jsonify({"error": "not_found"}), 404
     run = db.query(AIRun).filter_by(client_id=c.id).order_by(AIRun.created_at.desc()).first()
+    if run and run.status in ("QUEUED", "READING", "RUNNING") and run.created_at and (datetime.utcnow() - run.created_at).total_seconds() > 900:
+        run.status = "FAILED"
+        run.error = "The review stopped responding. Run a new review to try again."
+        db.commit()
     docs = db.query(Document).filter_by(client_id=c.id).all()
     ready = sum(1 for d in docs if d.text_state == "read")
     return jsonify({"status": run.status if run else None, "id": run.id if run else None,

@@ -5,7 +5,7 @@ import re
 import pdfplumber
 
 MAX_PDF_TEXT = 800000
-PDF_TEXT_SUFFIX = ".pdf-text-v2.txt"
+PDF_TEXT_SUFFIX = ".pdf-text-v3.txt"
 
 _TESSERACT_PATHS = [
     r"C:\Program Files\Tesseract-OCR\tesseract.exe",
@@ -121,7 +121,7 @@ def extract_pdf_text(source: str | bytes) -> str:
         # Retain the older text parser as a fallback for PDFs MuPDF cannot open.
         try:
             with pdfplumber.open(io.BytesIO(source) if isinstance(source, bytes) else source) as other_pdf:
-                return "\n\n".join(page.extract_text() or "" for page in other_pdf.pages)[:MAX_PDF_TEXT]
+                return "\n\n".join(f"Page {i} body text:\n{page.extract_text() or ''}" for i, page in enumerate(other_pdf.pages, 1))[:MAX_PDF_TEXT]
         except Exception:
             return ""
 
@@ -163,16 +163,16 @@ def extract_pdf_text(source: str | bytes) -> str:
                     elif scanned_text:
                         text = scanned_text
                 if text:
-                    page_texts.append(text)
+                    page_texts.append(f"Page {page.number + 1} body text:\n{text}")
             except (RuntimeError, ValueError):
                 # Keep answers and other pages when a single page cannot be rendered.
                 if text:
-                    page_texts.append(text)
+                    page_texts.append(f"Page {page.number + 1} body text:\n{text}")
 
         if pdf.xref_get_key(pdf.pdf_catalog(), "AcroForm/XFA")[0] != "null":
             xfa = _xfa_answers(source, field_labels, filled_fields)
             if xfa:
-                answers.append("Additional saved form answers:\n" + "\n".join(xfa))
+                answers.append("Page unknown form answers:\n" + "\n".join(xfa))
 
     # Put form answers first so long instructions do not crowd them out of AI prompts.
     return "\n\n".join(answers + page_texts)[:MAX_PDF_TEXT]

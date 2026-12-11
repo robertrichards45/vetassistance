@@ -57,6 +57,7 @@ Return STRICT JSON:
       "review_status": "claim_candidate | verify_first",
       "claim_wording": "short issue wording, or empty for verify_first",
       "narrative_draft": "two or three short first-person paragraphs with blank lines, or empty for verify_first",
+      "narrative_sources": [{"doc_id": 123, "page": null, "quote": "exact short excerpt supporting a statement in the draft"}],
       "why_listed": "one sentence identifying the strongest evidence and its source",
       "next_step": "one concrete action to take for this issue",
       "diagnostic_code": "4-digit DC or empty string",
@@ -95,7 +96,7 @@ Return STRICT JSON:
 
 def _openai_json(system: str, user: str) -> str:
     from openai import OpenAI
-    client = OpenAI(api_key=current_app.config["OPENAI_API_KEY"], timeout=240, max_retries=1)
+    client = OpenAI(api_key=current_app.config["OPENAI_API_KEY"], timeout=120, max_retries=0)
     model = current_app.config.get("OPENAI_MODEL") or "gpt-4.1-mini"
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     try:
@@ -162,6 +163,7 @@ def run_case_review(run_id: int) -> None:
         db.commit()
 
         blocks, used, total, unreadable = [], [], 0, []
+        source_texts = {}
         for d in docs:
             text = ""
             if d.extracted_text_path and os.path.exists(d.extracted_text_path):
@@ -175,7 +177,8 @@ def run_case_review(run_id: int) -> None:
                 chunk = chunk[: max(0, MAX_EVIDENCE_CHARS - total)]
             if not chunk:
                 break
-            blocks.append(f"=== FILE: {d.filename} (category: {d.category or 'Uncategorized'}) ===\n{chunk}")
+            blocks.append(f"=== FILE: {d.filename} (doc_id: {d.id}, category: {d.category or 'Uncategorized'}) ===\n{chunk}")
+            source_texts[d.id] = (d.filename, chunk)
             used.append(d.filename)
             total += len(chunk)
 
@@ -204,6 +207,26 @@ def run_case_review(run_id: int) -> None:
 
         # Attach the official criteria for each identified diagnostic code (server-side, never AI-written).
         for cnd in result.get("conditions") or []:
+            sources = []
+            for citation in cnd.get("narrative_sources") or []:
+                if not isinstance(citation, dict) or type(citation.get("doc_id")) is not int:
+                    continue
+                doc_id = citation["doc_id"]
+                if doc_id not in source_texts:
+                    continue
+                filename, excerpt = source_texts[doc_id]
+                quote = " ".join(str(citation.get("quote") or "").split())
+                if not quote or len(quote.split()) > 25 or quote.casefold() not in " ".join(excerpt.split()).casefold():
+                    continue
+                page = citation.get("page")
+                matches = list(re.finditer(r"^Page ([0-9]+|unknown) (?:body text|form answers):[ \t]*$", excerpt, re.M))
+                verified_page = any(
+                    type(page) is int and str(page) == marker[1] and
+                    quote.casefold() in " ".join(excerpt[marker.end():matches[i+1].start() if i+1 < len(matches) else len(excerpt)].split()).casefold()
+                    for i, marker in enumerate(matches)
+                )
+                sources.append({"doc_id": doc_id, "filename": filename, "page": page if verified_page else None, "quote": quote})
+            cnd["narrative_sources"] = sources
             dc = str(cnd.get("diagnostic_code") or "").strip()
             entry = catalog.get(dc)
             criteria = entry.get("criteria", [])[:12] if entry else []

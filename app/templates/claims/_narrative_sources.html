@@ -1,0 +1,7 @@
+{% if narrative_sources %}
+<ul>
+  {% for source in narrative_sources if source.doc_id in narrative_doc_ids %}
+  <li><a href="{{ url_for('documents.view_document', doc_id=source.doc_id) }}{% if source.page %}#page={{ source.page }}{% endif %}" target="_blank" rel="noopener">{{ source.filename }}{% if source.page %}, page {{ source.page }}{% endif %}</a><br>{{ source.quote }}</li>
+  {% endfor %}
+</ul>
+{% endif %}

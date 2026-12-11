@@ -1,6 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Claim builder | {{ client.display_name() }}{% endblock %}
 {% block content %}
+{% if review_drafts %}
+<section class="ws-card" id="review-narratives">
+  <div class="ws-card-head"><h2>Saved claim narratives</h2></div>
+  <div class="ws-card-body">
+  {% for key, draft in review_drafts.items() %}
+    {% set origin = key.split('-') %}
+    <details class="acc">
+      <summary>{{ draft.name }}</summary>
+      <div>
+        <form method="post" action="{{ url_for('claims.save_review_narrative', client_id=client.id, run_id=origin[0], index=origin[1]) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <textarea name="narrative" aria-label="Narrative for {{ draft.name }}" required maxlength="60000" rows="8" style="width:100%;box-sizing:border-box">{{ draft.text }}</textarea>
+          <button class="btn btn-primary" type="submit">Save claim narrative</button>
+        </form>
+        {% with narrative_sources=draft.sources %}{% include "claims/_narrative_sources.html" %}{% endwith %}
+      </div>
+    </details>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% include "partials/_client_header.html" %}
 {% set claims = analysis.get('claims') or [] %}
 {% macro likely(n) -%}{{ 'Strong' if n >= 70 else ('Fair' if n >= 45 else 'Weak') }}{%- endmacro %}
